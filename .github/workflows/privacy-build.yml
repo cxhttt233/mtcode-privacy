@@ -109,7 +109,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -132,9 +132,34 @@ jobs:
       - name: Generate Android project
         run: pnpm --filter @t3tools/mobile exec expo prebuild --clean --platform android
 
+      - name: Use the preinstalled JDK without Foojay auto-download
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          matches = list(Path("node_modules/.pnpm").glob("*/node_modules/@react-native/gradle-plugin/settings.gradle.kts"))
+          if not matches:
+              raise SystemExit("Could not find the React Native Gradle plugin settings file")
+          settings = matches[0]
+          source = settings.read_text()
+          source, count = re.subn(
+              r'(?m)^\\s*id\\("org\\.gradle\\.toolchains\\.foojay-resolver-convention"\\)\\.version\\("[^"]+"\\)\\s*\\n?',
+              "",
+              source,
+          )
+          if count != 1:
+              raise SystemExit(f"Expected one Foojay resolver plugin declaration, found {count}")
+          settings.write_text(source)
+          print(f"Removed optional Foojay auto-download plugin from {settings}")
+          PY
+          mkdir -p "$HOME/.gradle"
+          printf 'org.gradle.java.installations.auto-download=false\\norg.gradle.java.installations.paths=%s\\n' "$JAVA_HOME" >> "$HOME/.gradle/gradle.properties"
+
       - name: Build ARM64 debug APK
         working-directory: apps/mobile/android
-        run: ./gradlew --no-daemon -PreactNativeArchitectures=arm64-v8a assembleDebug
+        run: ./gradlew --no-daemon --refresh-dependencies -PreactNativeArchitectures=arm64-v8a assembleDebug
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
