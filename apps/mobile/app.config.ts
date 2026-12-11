@@ -11,8 +11,10 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
-const brandName = "T3 Code";
-const easProjectId = repoEnv.T3CODE_EAS_PROJECT_ID ?? "d763fcb8-d37c-41ea-a773-b54a0ab4a454";
+const privacyBuild = process.env.MT_CODE_PRIVACY_BUILD === "1";
+const brandName = privacyBuild ? (repoEnv.T3CODE_APP_NAME ?? "MT Code Privacy") : "T3 Code";
+const easProjectId =
+  repoEnv.T3CODE_EAS_PROJECT_ID ?? (privacyBuild ? undefined : "d763fcb8-d37c-41ea-a773-b54a0ab4a454");
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -114,15 +116,21 @@ function resolveAppVariant(value: string | undefined): AppVariant {
 }
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
-// Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
-const HOSTED_APP_HOST = "app.t3.codes";
+const appScheme = repoEnv.T3CODE_APP_SCHEME ?? variant.scheme;
+// Hosted app links and Clerk relying-party domains are omitted from the privacy companion by default.
+const hostedAppHost = privacyBuild
+  ? process.env.T3CODE_HOSTED_APP_HOST?.trim() || undefined
+  : "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
-  : variant.iosBundleIdentifier;
+  : privacyBuild
+    ? process.env.T3CODE_IOS_BUNDLE_IDENTIFIER?.trim() || "com.munim.mtcode.privacy"
+    : variant.iosBundleIdentifier;
 const associatedDomains = [
-  `applinks:${variant.relyingParty}`,
-  `webcredentials:${variant.relyingParty}`,
-  `applinks:${HOSTED_APP_HOST}`,
+  ...(privacyBuild
+    ? []
+    : [`applinks:${variant.relyingParty}`, `webcredentials:${variant.relyingParty}`]),
+  ...(hostedAppHost ? [`applinks:${hostedAppHost}`] : []),
 ];
 
 const dmSansFonts = {
@@ -245,7 +253,7 @@ const config: ExpoConfig = {
   name: repoEnv.T3CODE_APP_NAME ?? variant.appName,
   slug: repoEnv.T3CODE_APP_SLUG ?? "t3-code",
   platforms: ["ios", "android"],
-  scheme: repoEnv.T3CODE_APP_SCHEME ?? variant.scheme,
+  scheme: appScheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.5.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -255,9 +263,9 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: `https://u.expo.dev/${easProjectId}`,
-    checkAutomatically: "ON_LOAD",
+    enabled: !privacyBuild && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    ...(easProjectId ? { url: `https://u.expo.dev/${easProjectId}` } : {}),
+    checkAutomatically: privacyBuild ? "NEVER" : "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
   ios: {
@@ -265,11 +273,11 @@ const config: ExpoConfig = {
     supportsTablet: true,
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
-    // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
+    // Avoid carrying the upstream team's signing identity into a privacy build.
+    ...(privacyBuild ? {} : { appleTeamId: "ARK85ZXQ4Z" }),
     associatedDomains,
     entitlements: {
-      "keychain-access-groups": [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`],
+      "keychain-access-groups": [`$(AppIdentifierPrefix)${iosBundleIdentifier}`],
     },
     infoPlist: {
       UISupportedInterfaceOrientations: [
@@ -319,14 +327,18 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
-    intentFilters: [
-      {
-        action: "VIEW",
-        autoVerify: true,
-        data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
-        category: ["BROWSABLE", "DEFAULT"],
-      },
-    ],
+    ...(hostedAppHost
+      ? {
+          intentFilters: [
+            {
+              action: "VIEW",
+              autoVerify: true,
+              data: [{ scheme: "https", host: hostedAppHost, pathPrefix: "/threads/" }],
+              category: ["BROWSABLE", "DEFAULT"],
+            },
+          ],
+        }
+      : {}),
   },
   web: {
     favicon: variant.assets.appIcon,
@@ -397,7 +409,7 @@ const config: ExpoConfig = {
       },
     ],
     // Gate Clerk here: withoutIosPersonalTeamCapabilities runs too early to strip its entitlement.
-    ["@clerk/expo", { theme: "./clerk-theme.json", appleSignIn: !isIosPersonalTeamBuild }],
+    ["@clerk/expo", { theme: "./clerk-theme.json", appleSignIn: !isIosPersonalTeamBuild && !privacyBuild }],
     "expo-web-browser",
     [
       "expo-quick-actions",
@@ -416,7 +428,7 @@ const config: ExpoConfig = {
     [
       "expo-audio",
       {
-        microphonePermission: "Allow T3 Code to use your microphone for voice input.",
+        microphonePermission: `Allow ${brandName} to use your microphone for voice input.`,
         recordAudioAndroid: true,
         enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
@@ -490,12 +502,12 @@ const config: ExpoConfig = {
     appVariant: APP_VARIANT,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
     branding: {
-      distroId: "default",
+      distroId: privacyBuild ? "munim" : "default",
       productName: brandName,
-      connectProductName: "T3 Connect",
-      scheme: "t3code",
-      schemeDev: "t3code-dev",
-      schemePreview: "t3code-preview",
+      connectProductName: privacyBuild ? "Local pairing" : "T3 Connect",
+      scheme: appScheme,
+      schemeDev: `${appScheme}-dev`,
+      schemePreview: `${appScheme}-preview`,
     },
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
@@ -510,16 +522,18 @@ const config: ExpoConfig = {
     EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID,
     EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME,
     observability: {
-      tracesUrl: repoEnv.EXPO_PUBLIC_OTLP_TRACES_URL ?? "https://api.axiom.co/v1/traces",
+      tracesUrl: privacyBuild
+        ? "https://observe.invalid"
+        : repoEnv.EXPO_PUBLIC_OTLP_TRACES_URL ?? "https://api.axiom.co/v1/traces",
       tracesDataset: repoEnv.EXPO_PUBLIC_OTLP_TRACES_DATASET ?? null,
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      projectId: easProjectId,
+      ...(easProjectId ? { projectId: easProjectId } : {}),
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  owner: repoEnv.T3CODE_EXPO_OWNER ?? "pingdotgg",
+  ...(privacyBuild ? {} : { owner: repoEnv.T3CODE_EXPO_OWNER ?? "pingdotgg" }),
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,
