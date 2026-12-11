@@ -1,0 +1,139 @@
+name: MT Code Privacy builds
+
+on:
+  push:
+    branches:
+      - privacy-hardening
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mt-code-privacy-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    name: Windows x64 installer
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      T3CODE_DESKTOP_DISTRO: munim
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+      T3CODE_TELEMETRY_ENABLED: "false"
+      T3CODE_OTEL_SDK_DISABLED: "true"
+      DO_NOT_TRACK: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Activate pnpm
+        shell: pwsh
+        run: |
+          corepack enable
+          corepack prepare pnpm@12.26.0 --activate
+          pnpm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run privacy regression tests
+        run: pnpm exec vp test run apps/desktop/src/updates/activeUser.test.ts apps/server/src/telemetry/AnalyticsService.test.ts packages/shared/src/otelEnvironment.test.ts
+
+      - name: Build Windows installer
+        run: pnpm dist:desktop:win:x64
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: mt-code-privacy-windows-x64
+          path: |
+            release/*.exe
+            release/*.yml
+            release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14
+
+  android-arm64:
+    name: Android ARM64 companion APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      MT_CODE_PRIVACY_BUILD: "1"
+      APP_VARIANT: production
+      T3CODE_APP_NAME: MT Code Privacy
+      T3CODE_APP_SLUG: mt-code-privacy
+      T3CODE_APP_SCHEME: mtcodeprivacy
+      T3CODE_ANDROID_PACKAGE: com.munim.mtcode.privacy
+      T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      T3CODE_TELEMETRY_ENABLED: "false"
+      T3CODE_OTEL_SDK_DISABLED: "true"
+      DO_NOT_TRACK: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Activate pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@12.26.0 --activate
+          pnpm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test privacy app configuration
+        run: pnpm exec vp test run apps/mobile/app.config.test.ts
+
+      - name: Generate Android project
+        run: pnpm --filter @t3tools/mobile exec expo prebuild --clean --platform android
+
+      - name: Build ARM64 debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon -PreactNativeArchitectures=arm64-v8a assembleDebug
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mt-code-privacy-android-arm64-debug
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
