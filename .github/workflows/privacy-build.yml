@@ -144,11 +144,11 @@ jobs:
               raise SystemExit("Could not find the React Native Gradle plugin settings file")
           settings = matches[0]
           source = settings.read_text()
-          source, count = re.subn(
-              r'(?m)^plugins\s*\{\s*id\("org\.gradle\.toolchains\.foojay-resolver-convention"\)\.version\("[^"]+"\)\s*\}\s*
-              "",
-              source,
+          pattern = (
+              r'(?m)^plugins\\s*\\{\\s*id\\("org\\.gradle\\.toolchains\\.foojay-resolver-convention"\\)\\.version\\("[^"]+"\\)\\s*\\}\\s*'
+              + chr(36)
           )
+          source, count = re.subn(pattern, "", source)
           if count != 1:
               raise SystemExit(f"Expected one Foojay resolver plugin declaration, found {count}")
           settings.write_text(source)
