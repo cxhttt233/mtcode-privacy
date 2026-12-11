@@ -145,7 +145,30 @@ jobs:
           settings = matches[0]
           source = settings.read_text()
           source, count = re.subn(
-              r'(?m)^\s*id\("org\.gradle\.toolchains\.foojay-resolver-convention"\)\.version\("[^"]+"\)\s*\n?',
+              r'(?m)^plugins\s*\{\s*id\("org\.gradle\.toolchains\.foojay-resolver-convention"\)\.version\("[^"]+"\)\s*\}\s*,
+              "",
+              source,
+          )
+          if count != 1:
+              raise SystemExit(f"Expected one Foojay resolver plugin declaration, found {count}")
+          settings.write_text(source)
+          print(f"Removed optional Foojay auto-download plugin from {settings}")
+          PY
+          mkdir -p "$HOME/.gradle"
+          printf 'org.gradle.java.installations.auto-download=false\norg.gradle.java.installations.paths=%s\n' "$JAVA_HOME" >> "$HOME/.gradle/gradle.properties"
+
+      - name: Build ARM64 debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon --refresh-dependencies -PreactNativeArchitectures=arm64-v8a assembleDebug
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mt-code-privacy-android-arm64-debug
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+,
               "",
               source,
           )
