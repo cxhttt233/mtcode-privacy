@@ -8,16 +8,18 @@ The server sends usage events to `ingest.t3.codes` under a hashed random install
 
 ## Disable telemetry
 
-- **Server / CLI**: Set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` before starting (`DO_NOT_TRACK=1` takes precedence). CI environments (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `JENKINS_URL`) disable telemetry by default unless `T3CODE_TELEMETRY_ENABLED=true`.
-- **Desktop app**: Export `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your shell profile (macOS/Linux) or user environment variables (Windows) and restart.
-- **Managed policy**: Administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) for servers and desktop apps.
-- **Mobile app**: Toggle **Send crash reports** and **Send connection traces** separately in **Settings → About T3 Code → Diagnostics**.
+This privacy fork opts out of product analytics and relay tracing by default. They are enabled only when you explicitly set `T3CODE_TELEMETRY_ENABLED=true`.
 
-## MT Code update check
+- **Server / CLI / desktop**: Set `T3CODE_TELEMETRY_ENABLED=true` to opt in. To opt out explicitly, set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` (`DO_NOT_TRACK=1` takes precedence).
+- **Managed policy**: Administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) to enforce opt-out.
+- **OpenTelemetry SDK**: `T3CODE_OTEL_SDK_DISABLED=true` or `OTEL_SDK_DISABLED=true` disables exported traces, metrics, and logs, including user-configured exporters.
+- **Mobile privacy build**: The Android build leaves the relay and Clerk credentials unset, disables Expo OTA updates, and uses an invalid Observe endpoint. Crash reports and relay traces are therefore unavailable in that build.
 
-The desktop app checks `updates.mtcode.munimtech.com` for a new version every few minutes. That check is also how MT Code counts downloads and daily active users.
+## Update checks in this privacy fork
 
-To count people rather than devices, each check carries a short code for every Claude or ChatGPT account the app finds signed in on that machine. The code is a one-way hash of the provider's opaque account ID and the date, made on your machine. No email, name, token, or GitHub account leaves it, and the code cannot be turned back into the account. Devices on the same account send the same code, so they count as one user. The code changes every day, so no day can be linked to another. The update server keeps each code for two days, then deletes it.
+The desktop updater is built to use this fork's GitHub Releases by setting `T3CODE_DESKTOP_UPDATE_REPOSITORY` to the repository name and leaving `T3CODE_DESKTOP_UPDATE_URL` unset. It does not use MT Code's hosted update-counting endpoint.
+
+Update checks no longer inspect Claude's `.claude.json` or Codex's `auth.json`, and they do not send the `x-mtcode-active-user` header. GitHub still receives ordinary release-check requests and may see the request IP address, user agent, and application version.
 
 ## Relay connection diagnostics
 
