@@ -40,7 +40,6 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
-import { activeUserHeaders } from "./activeUser.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import {
   normalizeDesktopUpdateReleaseNotes,
@@ -656,16 +655,8 @@ export const make = Effect.gen(function* () {
         yield* setState(reduceDesktopUpdateStateOnCheckStart(state, checkedAt));
       }
       yield* logUpdaterInfo("checking for updates", { reason });
-      // Today's anonymous active-user codes ride along so the update feed can
-      // count people rather than installs; see activeUser.ts for what is sent.
-      const headers = yield* Effect.sync(() =>
-        activeUserHeaders({
-          homeDirectory: environment.homeDirectory,
-          env: process.env,
-          day: checkedAt.slice(0, 10),
-        }),
-      );
-      yield* electronUpdater.setRequestHeaders(headers);
+      // Privacy fork: update checks carry no provider-account-derived identity headers.
+      yield* electronUpdater.setRequestHeaders({});
 
       return yield* runUpdaterCheck(allowDowngrade).pipe(
         Effect.andThen(Ref.set(lastCheckFailedRef, false)),
