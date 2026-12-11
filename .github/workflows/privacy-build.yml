@@ -137,6 +137,11 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          matches = list(Path("node_modules/.pnpm").glob("*/node_modules/@react-native/gradle-plugin/settings.gradle.kts"))
+          if not matches:
+              raise SystemExit("Could not find the React Native Gradle plugin settings file")
+          settings = matches[0]
+          source = settings.read_text()
           original = source
           old = 'plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }'
           source = source.replace(old, "")
