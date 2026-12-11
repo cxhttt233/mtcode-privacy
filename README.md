@@ -50,6 +50,10 @@
 
 MT Code is a free, open-source desktop app for running and controlling coding agents — Claude Code, Codex, Grok Build, OpenCode, Kiro, Pi, Muse Code, Vercel fx, Google Antigravity, and any [ACP](./docs/user/providers-acp.md) agent — from one place. It is [Munim Technologies](https://munimtech.com)' unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) with extra features and fixes, and anyone can download and use it (see [Trademarks](#trademarks)).
 
+## Privacy-focused build
+
+The `privacy-hardening` branch makes product analytics and relay tracing opt-in, removes provider-account reads from update checks, and adds Windows and Android preview builds. See [PRIVACY_BUILD.md](./PRIVACY_BUILD.md).
+
 ## Download
 
 **[munimtech.com/mtcode](https://munimtech.com/mtcode)** — or grab installers straight from [GitHub Releases](https://github.com/munimtechnologies/mtcode/releases):
